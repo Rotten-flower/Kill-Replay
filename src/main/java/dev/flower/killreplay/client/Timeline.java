@@ -1,0 +1,179 @@
+package dev.flower.killreplay.client;
+
+import dev.flower.killreplay.Settings;
+import dev.flower.killreplay.client.compat.YsmAppearance;
+import dev.flower.killreplay.network.Fatality;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import dev.flower.killreplay.mixin.FallingAccess;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+
+final class Timeline {
+    private static final double HOLD = 0.57;
+    private static final double STRETCH = 2.1;
+    private final List<Map<Integer, Sample>> frames;
+    private final Map<Integer, Entity> actors;
+    private final List<List<SoundCue>> audio;
+    private final BlockHistory blocks;
+    private final Set<Integer> visible = new HashSet<>();
+    private final Fatality death;
+    private final double length;
+    private final double slowPart;
+    private double lastTime = -1;
+    private float partial;
+    private int audioFrame;
+    private boolean playedImpact;
+    private Map<Integer, Sample> currentFrame = Map.of();
+    private Map<Integer, Sample> nextFrame = Map.of();
+    private boolean impact;
+
+    private Timeline(List<Map<Integer, Sample>> frames, Map<Integer, Entity> actors, List<List<SoundCue>> audio,
+                     BlockHistory blocks, Fatality death) {
+        this.frames = frames;
+        this.actors = actors;
+        this.audio = audio;
+        this.blocks = blocks;
+        this.death = death;
+        length = frames.size() / 20.0;
+        slowPart = Settings.SLOW.get() ? Math.min(0.32, length * 0.3) : 0;
+    }
+
+    static Timeline create(List<Map<Integer, Sample>> frames, List<List<SoundCue>> audio, BlockHistory blocks, Fatality death) {
+        Map<Integer, Entity> actors = new HashMap<>();
+        for (int frame = frames.size() - 1; frame >= 0; frame--) {
+            for (Sample sample : frames.get(frame).values()) {
+                int id = sample.source().getId();
+                if (actors.size() >= 48 && id != death.victim() && id != death.target() && id != death.direct()) continue;
+                if (!actors.containsKey(id)) actors.put(id, cloneActor(sample.source()));
+            }
+        }
+        if (!frames.get(frames.size() - 1).containsKey(death.victim()) || actors.get(death.victim()) == null) return null;
+        if (!death.type().startsWith("explosion")
+                && (death.target() >= 0 && death.target() != death.victim() || death.direct() >= 0 && death.direct() != death.victim())
+                && actors.get(death.target()) == null && actors.get(death.direct()) == null) return null;
+        actors.values().removeIf(Objects::isNull);
+        return new Timeline(frames, actors, audio, blocks, death);
+    }
+
+    private static Entity cloneActor(Entity entity) {
+        Minecraft client = Minecraft.getInstance();
+        if (entity instanceof Player player) {
+            RemotePlayer copy = new RemotePlayer(client.level, player.getGameProfile());
+            YsmAppearance.copy(player, copy);
+            return copy;
+        }
+        if (!BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace().equals("minecraft")) return null;
+        Entity copy = entity.getType().create(client.level);
+        if (copy == null) return null;
+        var data = entity.getEntityData().getNonDefaultValues();
+        if (data != null) copy.getEntityData().assignValues(data);
+        if (entity instanceof FallingBlockEntity falling && copy instanceof FallingBlockEntity replica) {
+            ((FallingAccess) replica).killreplay$state(falling.getBlockState());
+        }
+        return copy;
+    }
+
+    double impactAt() { return length + slowPart * (STRETCH - 1); }
+
+    double duration() { return impactAt() + HOLD; }
+
+    double untilImpact(double elapsed) { return Math.max(0, length - time(elapsed)); }
+
+    private double time(double elapsed) {
+        double realtime = Math.max(0, elapsed);
+        double normal = length - slowPart;
+        return slowPart == 0 || realtime <= normal ? realtime : normal + (realtime - normal) / STRETCH;
+    }
+
+    void sound(Minecraft client, double elapsed) {
+        double time = time(elapsed);
+        int through = Math.min((int) (time * 20), audio.size() - 1);
+        audioFrame = Math.max(audioFrame, through - 2);
+        while (audioFrame <= through) {
+            float pitch = slowPart != 0 && audioFrame >= (length - slowPart) * 20 ? 0.83F : 1;
+            for (SoundCue cue : audio.get(audioFrame++)) cue.play(client, pitch);
+        }
+        if (!playedImpact && time >= length) {
+            playedImpact = true;
+            var sound = net.minecraft.resources.ResourceLocation.tryParse(death.type().startsWith("explosion")
+                    ? "entity.generic.explode" : "entity.player.death");
+            new SoundCue(sound, net.minecraft.sounds.SoundSource.PLAYERS, death.position(), 0.85F,
+                    1, net.minecraft.client.resources.sounds.SoundInstance.Attenuation.LINEAR).play(client, 1);
+        }
+    }
+
+    void seek(double elapsed) {
+        if (lastTime == elapsed) return;
+        lastTime = elapsed;
+        double afterImpact = Math.max(0, elapsed - impactAt());
+        double index = Mth.clamp(time(elapsed) * 20, 0, frames.size());
+        blocks.seek((int) index);
+        int first = Math.min((int) index, frames.size() - 1);
+        partial = (float) (index - first);
+        currentFrame = frames.get(first);
+        impact = index >= frames.size();
+        nextFrame = frames.get(Math.min(first + 1, frames.size() - 1));
+        visible.clear();
+        for (var entry : currentFrame.entrySet()) {
+            int id = entry.getKey();
+            Entity actor = actors.get(id);
+            if (actor == null || impact && id == death.direct() && actor instanceof Projectile) continue;
+            Sample sample = entry.getValue();
+            Sample after = nextFrame.getOrDefault(id, sample);
+            Vec3 endpoint = after.position();
+            if (first == frames.size() - 1) {
+                if (id == death.victim()) endpoint = death.position();
+                else if (id == death.direct() && actor instanceof Projectile
+                        && sample.position().distanceToSqr(death.origin()) < 36) endpoint = death.origin();
+            }
+            sample.apply(actor, after, partial, endpoint);
+            if (impact && id == death.victim() && actor instanceof LivingEntity living) {
+                living.setHealth(0);
+                living.tickCount = sample.age() + (int) (afterImpact * 20);
+                living.setPose(Pose.STANDING);
+                living.hurtTime = Math.max(0, 10 - (int) (afterImpact * 20));
+                living.deathTime = Mth.clamp(1 + (int) (afterImpact * 32), 1, 20);
+            }
+            visible.add(id);
+        }
+    }
+
+    void drawActor(int id, Entity entity, Runnable render) {
+        Sample sample = currentFrame.get(id);
+        if (!(entity instanceof RemotePlayer player) || sample == null || impact && id == death.victim()) {
+            render.run();
+            return;
+        }
+        YsmAppearance.draw(player, sample.modelPose(), nextFrame.getOrDefault(id, sample).modelPose(), partial, render);
+    }
+
+    Entity actor(int id) { return visible.contains(id) ? actors.get(id) : null; }
+
+    boolean includes(int id) { return actors.containsKey(id); }
+
+    BlockHistory blocks() { return blocks; }
+
+    int endFrame() { return frames.size(); }
+
+    boolean living(int id) { return actors.get(id) instanceof LivingEntity; }
+
+    Set<Integer> visible() { return visible; }
+
+    float partial() { return partial; }
+
+    boolean flight() { return actors.get(death.direct()) instanceof Projectile; }
+}

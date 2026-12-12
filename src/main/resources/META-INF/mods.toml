@@ -1,0 +1,15 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="killreplay"
+version="${modVersion}"
+displayName="Kill Replay"
+authors="Rotten-flower"
+description='''Watch the last moments before you died. Switch views, slow down the final hit or skip straight to respawn. Works alone or alongside Death Cam.'''
+[[dependencies.killreplay]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"

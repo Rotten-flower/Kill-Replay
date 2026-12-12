@@ -1,0 +1,7 @@
+{
+  "targets": ["replay_color"],
+  "passes": [
+    {"name": "killreplay:replay_grade", "intarget": "minecraft:main", "outtarget": "replay_color"},
+    {"name": "blit", "intarget": "replay_color", "outtarget": "minecraft:main"}
+  ]
+}

@@ -1,0 +1,81 @@
+buildscript {
+    repositories {
+        mavenCentral()
+        maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.neoforged.net/releases/' }
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath(project.property('platform') == 'fabric' ? 'net.fabricmc:fabric-loom:1.10.5' : 'net.neoforged:moddev-gradle:2.0.141')
+    }
+}
+
+def target = project.property('platform')
+def fabric = target == 'fabric'
+def game = fabric ? '1.20.1' : '1.21.1'
+def modId = project.name
+def runPath = "../General/test/${modId}-${game}-${target}"
+layout.buildDirectory.set(file("build/${target}"))
+apply plugin: 'java'
+apply plugin: (fabric ? 'fabric-loom' : 'net.neoforged.moddev')
+group = "dev.flower.${modId}"
+version = '1.0.0'
+base.archivesName = "${modId}-mc${game}-${target}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(fabric ? 17 : 21)
+repositories {
+    mavenCentral()
+    if (fabric) maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+sourceSets.main {
+    if (fabric) java.srcDir 'src/mc120/java'
+    java.srcDir "src/${target}/java"
+    resources.srcDir "src/${target}/resources"
+    resources.exclude 'META-INF/mods.toml', "${modId}.mixins.json"
+}
+
+if (fabric) {
+    dependencies {
+        minecraft "com.mojang:minecraft:$game"
+        mappings loom.officialMojangMappings()
+        modImplementation 'net.fabricmc:fabric-loader:0.16.14'
+        modImplementation("net.fabricmc.fabric-api:fabric-api:0.92.12+$game") {
+            exclude module: 'fabric-api-deprecated'
+        }
+        modImplementation include('maven.modrinth:forge-config-api-port:CtENDTlF')
+    }
+    loom {
+        mixin.defaultRefmapName = "${modId}.refmap.json"
+        runs.configureEach { runDir = name == 'server' ? runPath + '-server' : runPath }
+    }
+    tasks.named('remapJar') { destinationDirectory.set(file('build/libs')) }
+} else {
+    neoForge {
+        version = '21.1.230'
+        runs {
+            client { client(); gameDirectory = file(runPath) }
+            server { server(); gameDirectory = file(runPath + '-server') }
+        }
+        mods { "${modId}" { sourceSet sourceSets.main } }
+    }
+    jar.destinationDirectory.set(file('build/libs'))
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+processResources {
+    inputs.property 'modVersion', project.version
+    filesMatching(['fabric.mod.json', 'META-INF/neoforge.mods.toml']) { expand modVersion: project.version }
+    if (fabric) {
+        inputs.property 'shaderNamespace', 'minecraft'
+        filesMatching('assets/killreplay/shaders/**/*.json') {
+            filter { it.replace('killreplay:replay_grade', 'killreplay_grade') }
+        }
+        filesMatching('assets/killreplay/shaders/program/*') {
+            path = "assets/minecraft/shaders/program/kill${it.name}"
+        }
+    }
+    if (!fabric) filesMatching('pack.mcmeta') { filter { it.replace('"pack_format":15', '"pack_format":34') } }
+}

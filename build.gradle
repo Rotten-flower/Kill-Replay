@@ -1,0 +1,58 @@
+buildscript {
+    repositories {
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+        mavenCentral()
+    }
+    dependencies { classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT' }
+}
+
+plugins { id 'net.minecraftforge.gradle' version '6.0.54' }
+apply plugin: 'org.spongepowered.mixin'
+
+sourceSets.main.java {
+    srcDirs 'src/forge/java', 'src/mc120/java'
+}
+
+def modId = project.name
+group = "dev.flower.${modId}"
+version = '1.0.0'
+base { archivesName = "${modId}-mc1.20.1-forge" }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.20'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs {
+        configureEach {
+            workingDirectory file("../General/test/${modId}")
+            property 'forge.logging.console.level', 'info'
+            mods { "${modId}" { source sourceSets.main } }
+        }
+        client {}
+    }
+}
+
+mixin {
+    add sourceSets.main, "${modId}.refmap.json"
+    config "${modId}.mixins.json"
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+processResources {
+    filteringCharset = 'UTF-8'
+    inputs.property 'modVersion', project.version
+    filesMatching('META-INF/mods.toml') { expand modVersion: project.version }
+}
+jar {
+    manifest.attributes('MixinConfigs': "${modId}.mixins.json" as String)
+    finalizedBy 'reobfJar'
+}

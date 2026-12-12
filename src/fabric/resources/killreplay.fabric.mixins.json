@@ -1,0 +1,37 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.flower.killreplay.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "CameraMixin",
+    "RendererMixin",
+    "SceneMixin",
+    "AnimationAccess",
+    "WalkAccess",
+    "FallingAccess",
+    "HandAccess",
+    "SoundAccess",
+    "SoundMix",
+    "ChunkHistoryMixin",
+    "YsmPoseMixin",
+    "DarknessMixin",
+    "FogMixin",
+    "ScreenMixin",
+    "GuiMixin",
+    "KeyboardMixin",
+    "MouseMixin",
+    "EffectsMixin",
+    "LabelMixin",
+    "FovMixin",
+    "AudioMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "refmap": "killreplay.refmap.json",
+  "mixins": [
+    "DeathMixin",
+    "DamageMixin"
+  ]
+}

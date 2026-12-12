@@ -1,0 +1,11 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven { url = 'https://maven.minecraftforge.net/' }
+    }
+}
+
+rootProject.name = 'killreplay'
+def platform = providers.gradleProperty('platform').getOrElse('forge')
+if (!(platform in ['forge', 'fabric', 'neoforge'])) throw new GradleException("Unknown platform: $platform")
+if (platform != 'forge') rootProject.buildFileName = 'ports.gradle'

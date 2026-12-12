@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.flower.killreplay.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "killreplay.refmap.json",
+  "client": ["CameraMixin", "RendererMixin", "SceneMixin", "AnimationAccess", "WalkAccess", "FallingAccess", "HandAccess", "SoundAccess", "SoundMix", "ChunkHistoryMixin", "YsmPoseMixin", "DarknessMixin", "FogMixin"],
+  "injectors": {"defaultRequire": 1}
+}

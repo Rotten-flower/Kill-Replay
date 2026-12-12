@@ -1,0 +1,21 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="killreplay"
+version="${modVersion}"
+displayName="Kill Replay"
+authors="Rotten-flower"
+description="Watch your death replay"
+[[mixins]]
+config="killreplay.neoforge.mixins.json"
+[[dependencies.killreplay]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,21.2)"
+side="BOTH"
+[[dependencies.killreplay]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+side="BOTH"
