@@ -9,6 +9,7 @@ import dev.flower.killreplay.mixin.FallingAccess;
 import dev.flower.killreplay.mixin.RiderAccess;
 import dev.flower.killreplay.network.Fatality;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -21,6 +22,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.player.Player;
@@ -63,25 +65,20 @@ final class Timeline {
 
     static Timeline create(List<History.Frame> frames, BlockHistory blocks, Fatality death) {
         Map<Integer, Entity> actors = new HashMap<>();
-        Set<Integer> important = new HashSet<>();
-        important.add(death.victim());
-        important.add(death.target());
-        important.add(death.direct());
-        for (History.Frame frame : frames) {
+        Set<Integer> important = importantActors(frames, death);
+        int remaining = Math.max(0, 64 - important.size());
+        for (int index = frames.size() - 1; index >= 0; index--) {
+            History.Frame frame = frames.get(index);
             for (var entry : frame.actors().entrySet()) {
-                for (int passenger : entry.getValue().passengers()) {
-                    if (important.contains(passenger)) important.add(entry.getKey());
-                }
-            }
-        }
-        for (int frame = frames.size() - 1; frame >= 0; frame--) {
-            for (var entry : frames.get(frame).actors().entrySet()) {
                 Sample sample = entry.getValue();
                 int id = entry.getKey();
-                if (actors.size() >= 64 && !important.contains(id)) continue;
                 if (actors.containsKey(id)) continue;
+                if (!important.contains(id)) {
+                    if (remaining == 0) continue;
+                    remaining--;
+                }
                 try {
-                    actors.put(id, cloneActor(sample.source(), frames.get(frame).effects()));
+                    actors.put(id, cloneActor(sample.source(), frame.effects()));
                 } catch (RuntimeException | LinkageError failure) {
                     actors.put(id, null);
                     warn(sample.source(), failure);
@@ -91,6 +88,24 @@ final class Timeline {
         if (!frames.get(frames.size() - 1).actors().containsKey(death.victim()) || actors.get(death.victim()) == null) return null;
         // Keep failed IDs so the live entity cannot appear over the recorded scene.
         return new Timeline(frames, actors, blocks, death);
+    }
+
+    private static Set<Integer> importantActors(List<History.Frame> frames, Fatality death) {
+        Map<Integer, Set<Integer>> vehicles = new HashMap<>();
+        for (History.Frame frame : frames) {
+            for (var entry : frame.actors().entrySet()) {
+                for (int passenger : entry.getValue().passengers()) {
+                    vehicles.computeIfAbsent(passenger, ignored -> new HashSet<>()).add(entry.getKey());
+                }
+            }
+        }
+        var pending = new ArrayDeque<>(List.of(death.victim(), death.target(), death.direct()));
+        Set<Integer> important = new HashSet<>();
+        while (!pending.isEmpty() && important.size() < 64) {
+            int id = pending.removeFirst();
+            if (id >= 0 && important.add(id)) pending.addAll(vehicles.getOrDefault(id, Set.of()));
+        }
+        return important;
     }
 
     private static void warn(Entity entity, Throwable failure) {
@@ -168,13 +183,13 @@ final class Timeline {
         for (var entry : currentFrame.entrySet()) {
             int id = entry.getKey();
             Entity actor = actors.get(id);
-            if (actor == null || impact && id == death.direct() && actor instanceof Projectile) continue;
+            if (actor == null || impact && id == death.direct() && flight()) continue;
             Sample sample = entry.getValue();
             Sample after = nextFrame.getOrDefault(id, sample);
             Vec3 endpoint = after.position();
             if (first == frames.size() - 1) {
                 if (id == death.victim()) endpoint = death.position();
-                else if (id == death.direct() && actor instanceof Projectile
+                else if (id == death.direct() && flight()
                         && sample.position().distanceToSqr(death.origin()) < 36) endpoint = death.origin();
             }
             Sample prior = applied.put(id, sample);
@@ -272,5 +287,11 @@ final class Timeline {
 
     float partial() { return partial; }
 
-    boolean flight() { return actors.get(death.direct()) instanceof Projectile; }
+    boolean flight() {
+        Entity direct = actors.get(death.direct());
+        if (direct instanceof Projectile) return true;
+        return direct instanceof TraceableEntity && !(direct instanceof LivingEntity)
+                && !(direct instanceof net.minecraft.world.entity.item.PrimedTnt)
+                && !direct.isVehicle() && death.direct() != death.target();
+    }
 }

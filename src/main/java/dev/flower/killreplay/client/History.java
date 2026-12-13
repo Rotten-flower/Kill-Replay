@@ -21,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -115,6 +116,7 @@ final class History {
     private static int priority(Entity entity) {
         if (ATTACKERS.containsKey(entity.getId()) || entity == owner.getLastHurtByMob()) return 0;
         if (entity.isVehicle() || entity.isPassenger() || entity instanceof Player || entity instanceof Projectile
+                || entity instanceof TraceableEntity && entity.getDeltaMovement().lengthSqr() > 0.01
                 || entity instanceof Mob mob && (mob.isAggressive() || mob.hurtTime > 0)) return 1;
         if (entity instanceof ItemEntity || entity instanceof ExperienceOrb || entity instanceof HangingEntity
                 || entity instanceof ArmorStand) return 3;
@@ -123,16 +125,30 @@ final class History {
 
     private static void recordGroup(Map<Integer, Sample> snapshot, Entity entity) {
         if (snapshot.containsKey(entity.getId())) return;
-        record(snapshot, entity);
         try {
-            if (!entity.isPassenger() && !entity.isVehicle()) return;
-            Entity root = entity.getRootVehicle();
-            record(snapshot, root);
+            if (!entity.isPassenger() && !entity.isVehicle()) {
+                record(snapshot, entity);
+                return;
+            }
+            // Reserve the rider's entire seat chain before spending slots on other passengers.
+            Entity root = entity;
+            int seats = 1;
+            while (root.getVehicle() != null && seats < LIMIT) {
+                root = root.getVehicle();
+                seats++;
+            }
+            if (snapshot.size() + seats > LIMIT && entity != owner) return;
+            Entity link = entity;
+            for (int index = 0; index < seats && link != null; index++) {
+                record(snapshot, link);
+                link = link.getVehicle();
+            }
             for (Entity rider : root.getIndirectPassengers()) {
                 if (snapshot.size() >= LIMIT) break;
                 if (!rider.isSpectator() && (rider.isVehicle() || !rider.isInvisibleTo(owner))) record(snapshot, rider);
             }
         } catch (RuntimeException | LinkageError error) {
+            record(snapshot, entity);
             com.mojang.logging.LogUtils.getLogger().debug("Could not capture riders for {}", entity.getType(), error);
         }
     }

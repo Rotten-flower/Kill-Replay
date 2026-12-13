@@ -143,7 +143,7 @@ public record SceneEffects(Map<BlockPos, Machine> machines, List<ParticleFrame> 
                 }
                 if (!data.isEmpty()) copy.load(data);
                 copy.setLevel(client.level);
-                if (fields != null) fields.apply(copy, null, 0);
+                if (fields != null) fields.apply(client.level.getBlockEntity(pos), copy, null, 0);
                 if (copy instanceof ChestAccess chest) {
                     LidAccess lid = (LidAccess) chest.killreplay$lid();
                     lid.killreplay$previous(previous);

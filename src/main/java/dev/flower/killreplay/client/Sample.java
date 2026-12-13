@@ -77,7 +77,7 @@ record Sample(Entity source, Vec3 position, Vec3 velocity, float yaw, float pitc
         copy.setPos(position.distanceToSqr(end) > limit ? position : position.lerp(end, partial));
         copy.setDeltaMovement(velocity.lerp(next.velocity, partial));
         if (copy.onGround() != grounded) copy.setOnGround(grounded);
-        if (visuals != null) visuals.apply(copy, next.visuals, partial);
+        if (visuals != null) visuals.apply(source, copy, next.visuals, partial);
         copy.setYRot(Mth.rotLerp(partial, yaw, next.yaw));
         copy.setXRot(Mth.lerp(partial, pitch, next.pitch));
         copy.setOldPosAndRot();

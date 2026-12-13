@@ -20,7 +20,13 @@ public record Fatality(int victim, int target, int direct, Vec3 position, Vec3 o
         Entity target = damage.getEntity();
         if (target == null || target == player) target = direct;
         if (direct instanceof PrimedTnt || direct instanceof FallingBlockEntity) target = direct;
-        else target = attacker(target, player);
+        else {
+            try {
+                target = attacker(target, player);
+            } catch (RuntimeException | LinkageError error) {
+                com.mojang.logging.LogUtils.getLogger().debug("Cannot resolve replay attacker", error);
+            }
+        }
         Vec3 origin = damage.getSourcePosition();
         if (origin == null || origin.distanceToSqr(player.position()) > 256) origin = player.position();
         Component source = target == null || target == player ? Component.empty() : target.getDisplayName();
