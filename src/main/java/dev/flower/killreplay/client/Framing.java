@@ -96,6 +96,18 @@ public final class Framing {
     }
 
     View frame(String mode, Entity actor, Vec3 victim, float partial, double time, double reveal) {
+        return frame(mode, actor, victim, partial, time, reveal, null);
+    }
+
+    private static double clearance(Entity entity) {
+        if (entity == null) return 0;
+        Entity root = entity.getRootVehicle();
+        var box = root.getBoundingBox();
+        double width = Math.max(box.getXsize(), box.getZsize());
+        return Mth.clamp(Math.max(width - 1.5, box.getYsize() - 2.2) * 0.8, 0, 16);
+    }
+
+    View frame(String mode, Entity actor, Vec3 victim, float partial, double time, double reveal, Entity player) {
         if (actor != null && mode.equals("eyes")) {
             return new View(actor.getEyePosition(partial), yaw(actor, partial), actor.getViewXRot(partial));
         }
@@ -103,10 +115,13 @@ public final class Framing {
             Vec3 eyes = actor.getEyePosition(partial);
             Vec3 forward = Vec3.directionFromRotation(actor.getViewXRot(partial), yaw(actor, partial));
             Vec3 side = forward.cross(new Vec3(0, 1, 0)).normalize();
-            Vec3 desired = eyes.subtract(forward.scale(3.1)).add(side.scale(0.8)).add(0, 0.65, 0);
+            double extra = clearance(actor);
+            Vec3 desired = eyes.subtract(forward.scale(3.1 + extra)).add(side.scale(0.8)).add(0, 0.65 + extra * 0.35, 0);
             return look(clip(eyes, desired), eyes.add(forward.scale(5)));
         }
         boolean follow = actor != null && !mode.equals("victim");
+        double extra = Math.max(clearance(player), follow ? clearance(actor) : 0);
+        if (follow && actor.isPassenger()) actor = actor.getRootVehicle();
         Vec3 focus = follow ? actor.getPosition(partial).add(0, actor.getBbHeight() * 0.57, 0) : victim;
         if (!follow && death.type().startsWith("explosion")) focus = focus.lerp(death.origin(), 0.45);
         if (!follow && death.type().equals("outOfWorld")) {
@@ -123,7 +138,8 @@ public final class Framing {
         Vec3 aim = focus.add(separation.scale(Math.min(0.44, (2.1 + reveal * 5) / Math.max(distance, 0.01))));
         double radius = 3.5 + Math.min(3.5, distance * 0.48) + Math.min(0.6, time * 0.16);
         boolean high = !follow && (death.type().equals("fall") || death.type().equals("outOfWorld"));
-        double height = (high ? 5.4 : 1.55) + elevation;
+        double height = (high ? 5.4 : 1.55) + elevation + extra * 0.45;
+        radius += extra;
         radius += Math.min(3, distance * 0.18) * reveal;
         if (Double.isNaN(startAngle)) {
             double best = -Double.MAX_VALUE;

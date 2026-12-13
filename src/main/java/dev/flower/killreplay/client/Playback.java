@@ -36,7 +36,11 @@ public final class Playback {
     }
 
     public static void record() {
-        History.tick(Minecraft.getInstance());
+        History.tick(Minecraft.getInstance(), player -> Effects.EMPTY);
+    }
+
+    public static void damage(int victim, int cause, int direct) {
+        History.damage(victim, cause, direct);
     }
 
     public static boolean mute(net.minecraft.client.resources.sounds.SoundInstance sound) {

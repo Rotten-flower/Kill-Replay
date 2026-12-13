@@ -7,9 +7,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
 
 public record Fatality(int victim, int target, int direct, Vec3 position, Vec3 origin, String type,
@@ -17,15 +18,27 @@ public record Fatality(int victim, int target, int direct, Vec3 position, Vec3 o
     public static Fatality capture(ServerPlayer player, DamageSource damage, boolean allowReplay, List<DamageMark> marks) {
         Entity direct = damage.getDirectEntity();
         Entity target = damage.getEntity();
-        if (direct instanceof Projectile projectile && projectile.getOwner() != null) target = projectile.getOwner();
-        if (direct instanceof PrimedTnt || direct instanceof FallingBlockEntity) target = direct;
         if (target == null || target == player) target = direct;
+        if (direct instanceof PrimedTnt || direct instanceof FallingBlockEntity) target = direct;
+        else target = attacker(target, player);
         Vec3 origin = damage.getSourcePosition();
         if (origin == null || origin.distanceToSqr(player.position()) > 256) origin = player.position();
         Component source = target == null || target == player ? Component.empty() : target.getDisplayName();
         return new Fatality(player.getId(), allowReplay ? id(target) : -1, allowReplay ? id(direct) : -1,
                 player.position(), allowReplay ? origin : player.position(), damage.getMsgId(),
                 player.getCombatTracker().getDeathMessage(), source, allowReplay, marks);
+    }
+
+    private static Entity attacker(Entity entity, ServerPlayer victim) {
+        // Keep the direct impact entity in the packet even when tracking its driver or owner.
+        for (int depth = 0; depth < 4 && entity != null; depth++) {
+            Entity next = entity.getControllingPassenger();
+            if (next == null && entity instanceof TraceableEntity traceable) next = traceable.getOwner();
+            if (next == null && entity instanceof OwnableEntity owned) next = owned.getOwner();
+            if (next == null || next == victim || next == entity) break;
+            entity = next;
+        }
+        return entity;
     }
 
     private static int id(Entity entity) {

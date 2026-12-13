@@ -4,6 +4,11 @@
   "package": "dev.flower.killreplay.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "killreplay.refmap.json",
-  "client": ["CameraMixin", "RendererMixin", "SceneMixin", "AnimationAccess", "WalkAccess", "FallingAccess", "HandAccess", "SoundAccess", "SoundMix", "ChunkHistoryMixin", "YsmPoseMixin", "DarknessMixin", "FogMixin"],
+  "client": [
+    "CameraMixin", "RendererMixin", "SceneMixin", "AnimationAccess", "WalkAccess", "FallingAccess", "HandAccess",
+    "SoundAccess", "SoundMix", "ChunkHistoryMixin", "YsmPoseMixin", "DarknessMixin", "FogMixin",
+    "RiderAccess", "DataAccess", "HitMixin", "GeoMixin", "BoneMixin", "ParticleAccess", "QuadAccess",
+    "ParticleLayers", "ParticleMixin", "BlockRenderMixin", "ChestAccess", "LidAccess", "PistonAccess"
+  ],
   "injectors": {"defaultRequire": 1}
 }

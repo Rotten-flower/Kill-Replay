@@ -139,6 +139,8 @@ public final class Scene extends DeathScreen {
 
     boolean replaying() { return timeline != null && frameTime >= CUT; }
 
+    public boolean hasRecordedEffects() { return replaying() && timeline.effects() != Effects.EMPTY; }
+
     boolean suppressLiveAudio() { return timeline != null && elapsed() >= CUT; }
 
     public float ambientVolume() {
@@ -219,7 +221,7 @@ public final class Scene extends DeathScreen {
             }
             if (actor == null) actor = timeline.actor(death.direct());
         }
-        return framing.frame(view, actor, subject, partial, replayTime, reveal);
+        return framing.frame(view, actor, subject, partial, replayTime, reveal, victim);
     }
 
     boolean hidden(Entity entity) {
@@ -242,6 +244,7 @@ public final class Scene extends DeathScreen {
     void draw(WorldFrame frame) {
         if (replaying()) {
             timeline.blocks().render(minecraft, frame);
+            timeline.effects().render(frame, timeline.effectPartial());
             Entity hidden = selected().equals("eyes") ? target() : null;
             for (int id : timeline.visible()) {
                 Entity actor = timeline.actor(id);
@@ -256,6 +259,14 @@ public final class Scene extends DeathScreen {
             if (age >= 4) drawEntity(frame, body, (float) (age % 1));
         }
         minecraft.renderBuffers().bufferSource().endBatch();
+    }
+
+    public boolean hidesBlock(BlockPos pos) {
+        return replaying() && timeline.effects().includes(pos);
+    }
+
+    void captureAftermath(java.util.function.Function<LocalPlayer, Effects> capture) {
+        if (timeline != null && elapsed() < 0.61) timeline.addAftermath(capture.apply(player));
     }
 
     void blockChanged(BlockPos pos, BlockState before, BlockState after) {

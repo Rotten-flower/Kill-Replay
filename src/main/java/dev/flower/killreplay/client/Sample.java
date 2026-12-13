@@ -1,9 +1,14 @@
 package dev.flower.killreplay.client;
 
 import dev.flower.killreplay.client.compat.YsmAppearance;
+import dev.flower.killreplay.client.compat.GeoPose;
 import dev.flower.killreplay.mixin.AnimationAccess;
+import dev.flower.killreplay.mixin.DataAccess;
 import dev.flower.killreplay.mixin.WalkAccess;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.network.syncher.SynchedEntityData.DataValue;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -16,7 +21,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 record Sample(Entity source, Vec3 position, Vec3 velocity, float yaw, float pitch, int age, Pose pose,
-              int fuse, Motion motion, YsmAppearance.Pose modelPose) {
+              int fuse, Motion motion, YsmAppearance.Pose modelPose, List<Integer> passengers,
+              List<DataValue<?>> data, VisualFields visuals, GeoPose geo, boolean grounded) {
     private static final EquipmentSlot[] SLOTS = EquipmentSlot.values();
 
     record Motion(float head, float body, float swing, InteractionHand arm, float stride, float speed,
@@ -35,8 +41,23 @@ record Sample(Entity source, Vec3 position, Vec3 velocity, float yaw, float pitc
         }
         YsmAppearance.Pose model = capturePose && entity instanceof AbstractClientPlayer player
                 ? YsmAppearance.capture(player, previous == null ? null : previous.modelPose) : null;
+        List<Integer> riders = entity.isVehicle() ? entity.getPassengers().stream().map(Entity::getId).toList() : List.of();
+        List<DataValue<?>> data = tracked(entity, previous);
         return new Sample(entity, entity.position(), entity.getDeltaMovement(), entity.getYRot(), entity.getXRot(),
-                entity.tickCount, entity.getPose(), entity instanceof PrimedTnt tnt ? tnt.getFuse() : 0, motion, model);
+                entity.tickCount, entity.getPose(), entity instanceof PrimedTnt tnt ? tnt.getFuse() : 0, motion, model,
+                riders, data, VisualFields.capture(entity), GeoPose.take(entity), entity.onGround());
+    }
+
+    private static List<DataValue<?>> tracked(Entity entity, Sample previous) {
+        if (entity instanceof AbstractClientPlayer || !(entity.getEntityData() instanceof DataAccess access)) return List.of();
+        try {
+            // Include defaults so e.g. a closed door can follow an open one.
+            List<DataValue<?>> values = new ArrayList<>(access.killreplay$items().size());
+            for (var item : access.killreplay$items().values()) values.add(item.value());
+            return previous != null && values.equals(previous.data) ? previous.data : values;
+        } catch (RuntimeException | LinkageError ignored) {
+            return List.of();
+        }
     }
 
     private static ItemStack[] equipment(LivingEntity living, ItemStack[] previous) {
@@ -52,8 +73,11 @@ record Sample(Entity source, Vec3 position, Vec3 velocity, float yaw, float pitc
 
     void apply(Entity copy, Sample next, float partial, Vec3 end) {
         copy.setPose(pose);
-        copy.setPos(position.distanceToSqr(end) > 400 ? position : position.lerp(end, partial));
-        copy.setDeltaMovement(velocity);
+        double limit = Math.max(400, Math.max(velocity.lengthSqr(), next.velocity.lengthSqr()) * 4);
+        copy.setPos(position.distanceToSqr(end) > limit ? position : position.lerp(end, partial));
+        copy.setDeltaMovement(velocity.lerp(next.velocity, partial));
+        if (copy.onGround() != grounded) copy.setOnGround(grounded);
+        if (visuals != null) visuals.apply(copy, next.visuals, partial);
         copy.setYRot(Mth.rotLerp(partial, yaw, next.yaw));
         copy.setXRot(Mth.lerp(partial, pitch, next.pitch));
         copy.setOldPosAndRot();
