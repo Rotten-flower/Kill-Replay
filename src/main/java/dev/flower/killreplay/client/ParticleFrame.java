@@ -11,7 +11,6 @@ import net.minecraft.client.particle.HugeExplosionParticle;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -34,10 +33,10 @@ record ParticleFrame(Vec3 from, Vec3 to, float size, float roll, float red, floa
                 if (++scanned > 384) break;
                 if (!(particle instanceof SingleQuadParticle quad)) continue;
                 try {
-                    Vec3 point = particle.getPos();
+                    ParticleAccess data = (ParticleAccess) particle;
+                    Vec3 point = new Vec3(data.killreplay$currentX(), data.killreplay$currentY(), data.killreplay$currentZ());
                     if (point.distanceToSqr(origin) > 32 * 32) continue;
                     if (frames.size() >= 144 && !(particle instanceof HugeExplosionParticle)) continue;
-                    ParticleAccess data = (ParticleAccess) particle;
                     QuadAccess uv = (QuadAccess) quad;
                     Vec3 old = new Vec3(data.killreplay$x(), data.killreplay$y(), data.killreplay$z());
                     frames.add(new ParticleFrame(old, point, quad.getQuadSize(1), data.killreplay$roll(),
@@ -68,7 +67,6 @@ record ParticleFrame(Vec3 from, Vec3 to, float size, float roll, float red, floa
     private void vertex(WorldFrame frame, VertexConsumer buffer, Vec3 center, Quaternionf rotation,
                         float x, float y, float u, float v) {
         Vector3f point = new Vector3f(x, y, 0).rotate(rotation).add((float) center.x, (float) center.y, (float) center.z);
-        buffer.vertex(frame.pose().last().pose(), point.x, point.y, point.z).color(red, green, blue, alpha)
-                .uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(0, 0, 1).endVertex();
+        FrameData.vertex(buffer, frame.pose().last().pose(), point, u, v, this);
     }
 }

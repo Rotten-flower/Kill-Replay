@@ -11,7 +11,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Pseudo
 @Mixin(targets = "software.bernie.geckolib.model.GeoModel", remap = false)
 abstract class GeoMixin {
-    @Inject(method = "handleAnimations(Lsoftware/bernie/geckolib/core/animatable/GeoAnimatable;JLsoftware/bernie/geckolib/core/animation/AnimationState;)V",
+    @Inject(method = {"handleAnimations(Lsoftware/bernie/geckolib/core/animatable/GeoAnimatable;JLsoftware/bernie/geckolib/core/animation/AnimationState;)V",
+            "handleAnimations(Lsoftware/bernie/geckolib/animatable/GeoAnimatable;JLsoftware/bernie/geckolib/animation/AnimationState;)V"},
             at = @At("RETURN"), require = 0)
     private void killreplay$pose(@Coerce Object entity, long id, @Coerce Object state, CallbackInfo info) {
         GeoPose.animated(this, entity);

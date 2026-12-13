@@ -31,12 +31,15 @@ public final class Playback {
 
     public static void logout() {
         History.clear();
+        SceneEffects.clear();
         pending = null;
         recipient = null;
     }
 
     public static void record() {
-        History.tick(Minecraft.getInstance(), player -> Effects.EMPTY);
+        Scene scene = current();
+        if (scene != null) scene.captureAftermath();
+        else History.tick(Minecraft.getInstance());
     }
 
     public static void damage(int victim, int cause, int direct) {
@@ -89,7 +92,9 @@ public final class Playback {
 
     public static void grade(float partial) {
         Scene scene = current();
-        if (scene != null && scene.replaying() && Settings.GRADE.get()) GRADE.render(Minecraft.getInstance(), partial);
+        if (scene != null && scene.replaying() && Settings.GRADE.get() && !ShaderAccess.active()) {
+            GRADE.render(Minecraft.getInstance(), partial);
+        }
     }
 
     public static final ResourceManagerReloadListener RELOAD = GRADE::reset;
@@ -111,6 +116,6 @@ public final class Playback {
 
     public static void draw(WorldFrame frame) {
         Scene scene = current();
-        if (scene != null) scene.draw(frame);
+        if (scene != null && !ShaderAccess.shadow()) scene.draw(frame);
     }
 }

@@ -28,16 +28,13 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         Playback.logout();
-        SceneEffects.clear();
     }
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Client.tick();
-        Scene scene = Playback.current();
-        if (scene != null) scene.captureAftermath(SceneEffects::capture);
-        else History.tick(Minecraft.getInstance(), SceneEffects::capture);
+        Playback.record();
     }
 
     @SubscribeEvent
@@ -86,7 +83,7 @@ public final class ClientEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void begin(RenderGuiEvent.Pre event) {
         Client.beginFrame();
-        if (Playback.current() != null && !ShaderAccess.active()) Playback.grade(event.getPartialTick());
+        Playback.grade(event.getPartialTick());
     }
 
     @SubscribeEvent
@@ -101,7 +98,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void draw(RenderLevelStageEvent event) {
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && Playback.current() != null && !ShaderAccess.shadow()) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && Playback.current() != null) {
             Playback.draw(new WorldFrame(event.getPoseStack(), event.getCamera().getPosition()));
         }
     }

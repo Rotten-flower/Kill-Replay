@@ -4,7 +4,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.flower.killreplay.mixin.ChestAccess;
 import dev.flower.killreplay.mixin.LidAccess;
 import dev.flower.killreplay.mixin.PistonAccess;
-import io.netty.buffer.Unpooled;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -16,17 +15,15 @@ import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.piston.PistonMovingBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.entity.IEntityAdditionalSpawnData;
 
-public record SceneEffects(Map<BlockPos, Machine> machines, List<ParticleFrame> particles) implements Effects {
+public record SceneEffects(Map<BlockPos, Machine> machines, List<ParticleFrame> particles) {
+    static final SceneEffects EMPTY = new SceneEffects(Map.of(), List.of());
     private static final Set<BlockEntity> observed = new HashSet<>();
     private static final Set<BlockEntityType<?>> failed = new HashSet<>();
     private static LocalPlayer owner;
@@ -47,7 +44,7 @@ public record SceneEffects(Map<BlockPos, Machine> machines, List<ParticleFrame> 
         owner = null;
     }
 
-    static Effects capture(LocalPlayer player) {
+    static SceneEffects capture(LocalPlayer player) {
         if (player != owner) {
             clear();
             owner = player;
@@ -58,7 +55,7 @@ public record SceneEffects(Map<BlockPos, Machine> machines, List<ParticleFrame> 
             if (machines.size() == 12 || budget <= 0) break;
             if (block.isRemoved() || block.getLevel() != player.level()) continue;
             try {
-                CompoundTag data = block.getUpdateTag();
+                CompoundTag data = FrameData.capture(block);
                 int size = data.sizeInBytes();
                 if (size > budget || size > 8192) continue;
                 VisualFields fields = VisualFields.capture(block);
@@ -85,22 +82,9 @@ public record SceneEffects(Map<BlockPos, Machine> machines, List<ParticleFrame> 
         if (failed.add(type)) com.mojang.logging.LogUtils.getLogger().warn("Cannot replay block entity {}", type, error);
     }
 
-    @Override public boolean includes(BlockPos pos) { return machines.containsKey(pos); }
+    boolean includes(BlockPos pos) { return machines.containsKey(pos); }
 
-    @Override public void initialize(Entity source, Entity copy) {
-        if (!(source instanceof IEntityAdditionalSpawnData from) || !(copy instanceof IEntityAdditionalSpawnData to)) return;
-        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer(256, 65536));
-        try {
-            from.writeSpawnData(buffer);
-            to.readSpawnData(buffer);
-        } catch (RuntimeException | LinkageError error) {
-            com.mojang.logging.LogUtils.getLogger().debug("Unavailable spawn data for {}", source.getType(), error);
-        } finally {
-            buffer.release();
-        }
-    }
-
-    @Override public void render(WorldFrame frame, float partial) {
+    void render(WorldFrame frame, float partial) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return;
         for (var entry : machines.entrySet()) {
@@ -141,7 +125,7 @@ public record SceneEffects(Map<BlockPos, Machine> machines, List<ParticleFrame> 
                     failed.add(type);
                     return;
                 }
-                if (!data.isEmpty()) copy.load(data);
+                if (!data.isEmpty()) FrameData.load(copy, data, client.level);
                 copy.setLevel(client.level);
                 if (fields != null) fields.apply(client.level.getBlockEntity(pos), copy, null, 0);
                 if (copy instanceof ChestAccess chest) {

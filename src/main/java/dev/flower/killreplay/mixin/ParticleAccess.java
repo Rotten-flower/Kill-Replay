@@ -7,6 +7,9 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(Particle.class)
 public interface ParticleAccess {
+    @Accessor("x") double killreplay$currentX();
+    @Accessor("y") double killreplay$currentY();
+    @Accessor("z") double killreplay$currentZ();
     @Accessor("xo") double killreplay$x();
     @Accessor("yo") double killreplay$y();
     @Accessor("zo") double killreplay$z();

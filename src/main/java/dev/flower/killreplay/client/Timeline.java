@@ -4,7 +4,6 @@ import com.google.common.collect.ImmutableList;
 import com.mojang.logging.LogUtils;
 import dev.flower.killreplay.Settings;
 import dev.flower.killreplay.client.compat.YsmAppearance;
-import dev.flower.killreplay.mixin.DataAccess;
 import dev.flower.killreplay.mixin.FallingAccess;
 import dev.flower.killreplay.mixin.RiderAccess;
 import dev.flower.killreplay.network.Fatality;
@@ -50,7 +49,7 @@ final class Timeline {
     private Map<Integer, Sample> nextFrame = Map.of();
     private boolean impact;
     private int frameIndex = -1;
-    private final List<Effects> aftermath = new ArrayList<>();
+    private final List<SceneEffects> aftermath = new ArrayList<>();
     private int aftermathIndex = -1;
 
     private Timeline(List<History.Frame> frames, Map<Integer, Entity> actors,
@@ -78,7 +77,7 @@ final class Timeline {
                     remaining--;
                 }
                 try {
-                    actors.put(id, cloneActor(sample.source(), frame.effects()));
+                    actors.put(id, cloneActor(sample.source()));
                 } catch (RuntimeException | LinkageError failure) {
                     actors.put(id, null);
                     warn(sample.source(), failure);
@@ -112,7 +111,7 @@ final class Timeline {
         LOGGER.warn("Skipping replay entity {}", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()), failure);
     }
 
-    private static Entity cloneActor(Entity entity, Effects effects) {
+    private static Entity cloneActor(Entity entity) {
         Minecraft client = Minecraft.getInstance();
         if (entity instanceof Player player) {
             RemotePlayer copy = new RemotePlayer(client.level, player.getGameProfile());
@@ -121,10 +120,10 @@ final class Timeline {
         }
         Entity copy = entity.getType().create(client.level);
         if (copy == null || copy == entity) return null;
-        effects.initialize(entity, copy);
-        if (!(entity.getEntityData() instanceof DataAccess)) {
-            var data = entity.getEntityData().getNonDefaultValues();
-            if (data != null) copy.getEntityData().assignValues(data);
+        try {
+            SpawnData.initialize(entity, copy);
+        } catch (RuntimeException | LinkageError error) {
+            LOGGER.debug("Unavailable spawn data for {}", entity.getType(), error);
         }
         if (entity instanceof FallingBlockEntity falling && copy instanceof FallingBlockEntity replica) {
             ((FallingAccess) replica).killreplay$state(falling.getBlockState());
@@ -243,9 +242,9 @@ final class Timeline {
         }
     }
 
-    Effects effects() {
+    SceneEffects effects() {
         if (aftermathIndex >= 0) return aftermath.get(aftermathIndex);
-        return frameIndex < 0 ? Effects.EMPTY : frames.get(frameIndex).effects();
+        return frameIndex < 0 ? SceneEffects.EMPTY : frames.get(frameIndex).effects();
     }
 
     float effectPartial() {
@@ -253,7 +252,7 @@ final class Timeline {
         return Mth.clamp((float) ((lastTime - impactAt()) * 20 - aftermathIndex), 0, 1);
     }
 
-    void addAftermath(Effects effects) {
+    void addAftermath(SceneEffects effects) {
         if (aftermath.size() < 12) aftermath.add(effects);
     }
 

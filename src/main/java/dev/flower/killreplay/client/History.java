@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
@@ -30,7 +29,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.block.state.BlockState;
 
 final class History {
-    record Frame(Map<Integer, Sample> actors, List<SoundCue> audio, Effects effects) {}
+    record Frame(Map<Integer, Sample> actors, List<SoundCue> audio, SceneEffects effects) {}
     private record Candidate(Entity entity, int priority, double distance) {}
     private static final int LIMIT = 40;
     private static final ArrayDeque<Frame> FRAMES = new ArrayDeque<>();
@@ -53,7 +52,7 @@ final class History {
         owner = null;
     }
 
-    static void tick(Minecraft client, Function<LocalPlayer, Effects> effects) {
+    static void tick(Minecraft client) {
         LocalPlayer player = client.player;
         if (player == null || !Settings.ENABLED.get() || !Settings.ALLOW_REPLAY.get()) {
             if (owner != null) clear();
@@ -84,7 +83,7 @@ final class History {
             if (snapshot.size() >= LIMIT) break;
             recordGroup(snapshot, candidate.entity());
         }
-        FRAMES.add(new Frame(snapshot, List.copyOf(PENDING_SOUNDS), effects.apply(player)));
+        FRAMES.add(new Frame(snapshot, List.copyOf(PENDING_SOUNDS), SceneEffects.capture(player)));
         GeoPose.track(snapshot.keySet());
         frame++;
         PENDING_SOUNDS.clear();

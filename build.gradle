@@ -15,7 +15,7 @@ sourceSets.main.java {
 
 def modId = project.name
 group = "dev.flower.${modId}"
-version = '1.0.0'
+version = modVersion
 base { archivesName = "${modId}-mc1.20.1-forge" }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 

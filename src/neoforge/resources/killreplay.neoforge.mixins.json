@@ -16,7 +16,20 @@
     "ChunkHistoryMixin",
     "YsmPoseMixin",
     "DarknessMixin",
-    "FogMixin"
+    "FogMixin",
+    "RiderAccess",
+    "DataAccess",
+    "HitMixin",
+    "GeoMixin",
+    "BoneMixin",
+    "ParticleAccess",
+    "QuadAccess",
+    "ParticleLayers",
+    "ParticleMixin",
+    "BlockRenderMixin",
+    "ChestAccess",
+    "LidAccess",
+    "PistonAccess"
   ],
   "injectors": {
     "defaultRequire": 1

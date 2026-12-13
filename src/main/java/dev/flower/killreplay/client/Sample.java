@@ -52,8 +52,9 @@ record Sample(Entity source, Vec3 position, Vec3 velocity, float yaw, float pitc
         if (entity instanceof AbstractClientPlayer || !(entity.getEntityData() instanceof DataAccess access)) return List.of();
         try {
             // Include defaults so e.g. a closed door can follow an open one.
-            List<DataValue<?>> values = new ArrayList<>(access.killreplay$items().size());
-            for (var item : access.killreplay$items().values()) values.add(item.value());
+            var items = FrameData.items(access);
+            List<DataValue<?>> values = new ArrayList<>(items.size());
+            for (var item : items) if (item != null) values.add(item.value());
             return previous != null && values.equals(previous.data) ? previous.data : values;
         } catch (RuntimeException | LinkageError ignored) {
             return List.of();

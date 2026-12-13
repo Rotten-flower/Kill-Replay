@@ -139,7 +139,7 @@ public final class Scene extends DeathScreen {
 
     boolean replaying() { return timeline != null && frameTime >= CUT; }
 
-    public boolean hasRecordedEffects() { return replaying() && timeline.effects() != Effects.EMPTY; }
+    public boolean hasRecordedEffects() { return replaying() && timeline.effects() != SceneEffects.EMPTY; }
 
     boolean suppressLiveAudio() { return timeline != null && elapsed() >= CUT; }
 
@@ -265,8 +265,8 @@ public final class Scene extends DeathScreen {
         return replaying() && timeline.effects().includes(pos);
     }
 
-    void captureAftermath(java.util.function.Function<LocalPlayer, Effects> capture) {
-        if (timeline != null && elapsed() < 0.61) timeline.addAftermath(capture.apply(player));
+    void captureAftermath() {
+        if (timeline != null && elapsed() < 0.61) timeline.addAftermath(SceneEffects.capture(player));
     }
 
     void blockChanged(BlockPos pos, BlockState before, BlockState after) {

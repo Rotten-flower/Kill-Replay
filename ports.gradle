@@ -19,7 +19,7 @@ layout.buildDirectory.set(file("build/${target}"))
 apply plugin: 'java'
 apply plugin: (fabric ? 'fabric-loom' : 'net.neoforged.moddev')
 group = "dev.flower.${modId}"
-version = '1.0.0'
+version = modVersion
 base.archivesName = "${modId}-mc${game}-${target}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(fabric ? 17 : 21)
 repositories {
