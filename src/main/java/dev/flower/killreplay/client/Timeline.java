@@ -1,18 +1,18 @@
 package dev.flower.killreplay.client;
 
+import com.mojang.logging.LogUtils;
 import dev.flower.killreplay.Settings;
 import dev.flower.killreplay.client.compat.YsmAppearance;
+import dev.flower.killreplay.mixin.FallingAccess;
 import dev.flower.killreplay.network.Fatality;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
-import dev.flower.killreplay.mixin.FallingAccess;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,8 +21,10 @@ import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
 
 final class Timeline {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final double HOLD = 0.57;
     private static final double STRETCH = 2.1;
     private final List<Map<Integer, Sample>> frames;
@@ -58,15 +60,22 @@ final class Timeline {
             for (Sample sample : frames.get(frame).values()) {
                 int id = sample.source().getId();
                 if (actors.size() >= 48 && id != death.victim() && id != death.target() && id != death.direct()) continue;
-                if (!actors.containsKey(id)) actors.put(id, cloneActor(sample.source()));
+                if (actors.containsKey(id)) continue;
+                try {
+                    actors.put(id, cloneActor(sample.source()));
+                } catch (RuntimeException | LinkageError failure) {
+                    actors.put(id, null);
+                    warn(sample.source(), failure);
+                }
             }
         }
         if (!frames.get(frames.size() - 1).containsKey(death.victim()) || actors.get(death.victim()) == null) return null;
-        if (!death.type().startsWith("explosion")
-                && (death.target() >= 0 && death.target() != death.victim() || death.direct() >= 0 && death.direct() != death.victim())
-                && actors.get(death.target()) == null && actors.get(death.direct()) == null) return null;
-        actors.values().removeIf(Objects::isNull);
+        // Keep failed IDs so the live entity cannot appear over the recorded scene.
         return new Timeline(frames, actors, audio, blocks, death);
+    }
+
+    private static void warn(Entity entity, Throwable failure) {
+        LOGGER.warn("Skipping replay entity {}", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()), failure);
     }
 
     private static Entity cloneActor(Entity entity) {
@@ -76,9 +85,8 @@ final class Timeline {
             YsmAppearance.copy(player, copy);
             return copy;
         }
-        if (!BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace().equals("minecraft")) return null;
         Entity copy = entity.getType().create(client.level);
-        if (copy == null) return null;
+        if (copy == null || copy == entity) return null;
         var data = entity.getEntityData().getNonDefaultValues();
         if (data != null) copy.getEntityData().assignValues(data);
         if (entity instanceof FallingBlockEntity falling && copy instanceof FallingBlockEntity replica) {
@@ -140,7 +148,13 @@ final class Timeline {
                 else if (id == death.direct() && actor instanceof Projectile
                         && sample.position().distanceToSqr(death.origin()) < 36) endpoint = death.origin();
             }
-            sample.apply(actor, after, partial, endpoint);
+            try {
+                sample.apply(actor, after, partial, endpoint);
+            } catch (RuntimeException | LinkageError failure) {
+                actors.put(id, null);
+                warn(actor, failure);
+                continue;
+            }
             if (impact && id == death.victim() && actor instanceof LivingEntity living) {
                 living.setHealth(0);
                 living.tickCount = sample.age() + (int) (afterImpact * 20);
@@ -154,11 +168,16 @@ final class Timeline {
 
     void drawActor(int id, Entity entity, Runnable render) {
         Sample sample = currentFrame.get(id);
-        if (!(entity instanceof RemotePlayer player) || sample == null || impact && id == death.victim()) {
-            render.run();
-            return;
+        try {
+            if (entity instanceof RemotePlayer player && sample != null && !(impact && id == death.victim())) {
+                YsmAppearance.draw(player, sample.modelPose(), nextFrame.getOrDefault(id, sample).modelPose(), partial, render);
+            } else {
+                render.run();
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            actors.put(id, null);
+            warn(entity, failure);
         }
-        YsmAppearance.draw(player, sample.modelPose(), nextFrame.getOrDefault(id, sample).modelPose(), partial, render);
     }
 
     Entity actor(int id) { return visible.contains(id) ? actors.get(id) : null; }

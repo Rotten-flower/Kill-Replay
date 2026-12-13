@@ -2,6 +2,7 @@ package dev.flower.killreplay.client;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.flower.killreplay.KillReplay;
 import dev.flower.killreplay.Settings;
 import dev.flower.killreplay.client.compat.YsmAppearance;
@@ -116,7 +117,14 @@ public final class Scene extends DeathScreen {
     }
 
     private List<String> modes() {
-        if (timeline != null) return replayModes;
+        if (timeline != null) {
+            if (!timeline.living(death.target())) {
+                replayModes.remove("eyes");
+                replayModes.remove("shoulder");
+            }
+            if (!timeline.flight()) replayModes.remove("flight");
+            return replayModes;
+        }
         Entity target = target();
         if (target == null) return List.of("victim");
         return target instanceof LivingEntity ? MODES : List.of("orbit", "victim");
@@ -237,7 +245,7 @@ public final class Scene extends DeathScreen {
             Entity hidden = selected().equals("eyes") ? target() : null;
             for (int id : timeline.visible()) {
                 Entity actor = timeline.actor(id);
-                if (actor != hidden && actor.distanceToSqr(frame.camera()) <= 72 * 72) {
+                if (actor != null && actor != hidden && actor.distanceToSqr(frame.camera()) <= 72 * 72) {
                     timeline.drawActor(id, actor, () -> drawEntity(frame, actor, timeline.partial()));
                 }
             }
@@ -259,8 +267,12 @@ public final class Scene extends DeathScreen {
         EntityRenderDispatcher renderer = minecraft.getEntityRenderDispatcher();
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         Vec3 delta = entity.position().subtract(frame.camera());
+        // A failed custom renderer may leave its stack unbalanced.
+        PoseStack pose = new PoseStack();
+        pose.last().pose().set(frame.pose().last().pose());
+        pose.last().normal().set(frame.pose().last().normal());
         renderer.render(entity, delta.x, delta.y, delta.z, entity.getYRot(), partial,
-                frame.pose(), buffers, renderer.getPackedLightCoords(entity, partial));
+                pose, buffers, renderer.getPackedLightCoords(entity, partial));
     }
 
     @Override
